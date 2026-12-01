@@ -15,15 +15,44 @@ import time
 
 email_queue = queue.Queue()
 
+def _display_user_for_email(identifier, users_df):
+    """Converts a stored employee ID / email (or comma-separated list) to 'Name (Phone)' for emails."""
+    if identifier is None or pd.isnull(identifier) or str(identifier).strip().lower() in ['nan', 'none', '', 'unassigned']:
+        return 'Unassigned'
+    if users_df is None or users_df.empty:
+        return str(identifier).strip()
+
+    names = []
+    for ident in [s.strip() for s in str(identifier).split(',') if s.strip()]:
+        match = pd.DataFrame()
+        if '@' in ident:
+            match = users_df[users_df['email'].astype(str).str.lower() == ident.lower()]
+        else:
+            try:
+                clean_id = str(int(float(ident)))
+            except Exception:
+                clean_id = ident
+            match = users_df[users_df['employee_id'].astype(str) == clean_id]
+
+        if not match.empty:
+            name = match.iloc[0].get('name') or ident
+            phone = match.iloc[0].get('phone')
+            if phone is None or pd.isnull(phone) or str(phone).strip().lower() in ['nan', 'none', '']:
+                phone = 'N/A'
+            names.append(f"{name} ({phone})")
+        else:
+            names.append(ident)
+    return ', '.join(names)
+
 def _email_worker():
     while True:
         try:
             task = email_queue.get()
             if task is None:
                 break
-            
-            user_email, message, role_context, ticket_id = task
-            
+
+            user_email, message, role_context, ticket_id, remarks = task
+
             ticket_details = None
             attachment_filepath = None
             if ticket_id:
@@ -38,8 +67,10 @@ def _email_worker():
                             "Issue": t.get('issue_type', ''),
                             "Description": t.get('description', ''),
                             "Raised By": t.get('raiser_email', ''),
-                            "Assigned To": t.get('assigned_to', '')
+                            "Assigned To": _display_user_for_email(t.get('assigned_to', ''), load_data('users'))
                         }
+                        if remarks and str(remarks).strip():
+                            ticket_details["Remarks"] = str(remarks).strip()
                         att = t.get('attachment')
                         if pd.notnull(att) and str(att).strip() and str(att).strip().lower() != 'nan':
                             attachment_filepath = os.path.join(os.getcwd(), 'uploads', str(att).strip())
@@ -196,7 +227,7 @@ def log_ticket_action(ticket_id, user_email, action, details="", remarks="", att
 # ==========================================
 # ENTERPRISE NOTIFICATION ENGINE
 # ==========================================
-def create_notification(user_email, message, role_context='System', ticket_id=None):
+def create_notification(user_email, message, role_context='System', ticket_id=None, remarks=None):
     if not user_email or str(user_email).lower() in ['nan', 'none', 'unassigned', '']:
         return
 
@@ -276,7 +307,7 @@ def create_notification(user_email, message, role_context='System', ticket_id=No
 
     # Queue Email immediately for everyone EXCEPT Dept Heads
     if role != 'dept.head':
-        email_queue.put((user_email, message, role_context, ticket_id))
+        email_queue.put((user_email, message, role_context, ticket_id, remarks))
 
 # --- HELPER: GET OMNI-CHANNEL CONTACTS ---
 def get_omni_contacts(requestor_email, dept_name, users_df, solver_emp_id=None):

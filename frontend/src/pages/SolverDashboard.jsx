@@ -10,6 +10,7 @@ import { Paperclip, Star, MessageSquare, Wrench, Zap, CheckCircle, FileText, Clo
 const SolverDashboard = ({ user, setUser }) => {
     const [tickets, setTickets] = useState([]);
     const [filteredTickets, setFilteredTickets] = useState([]);
+    const [kpiFilter, setKpiFilter] = useState(null); // null = all, else a key of kpiMatchers
     const [peers, setPeers] = useState([]);
     const [usersList, setUsersList] = useState([]);
     const [activeTab, setActiveTab] = useState('active');
@@ -265,7 +266,8 @@ const SolverDashboard = ({ user, setUser }) => {
         setRatingForms(prev => ({ ...prev, [ticketId]: { ...prev[ticketId] || {}, [field]: value } }));
     };
 
-    const activeTickets = filteredTickets.filter(t => t.status !== 'Closed').sort((a, b) => b.total_score - a.total_score);
+    // Order comes from TicketFilterBar (Active tab defaults to Priority Score, highest first)
+    const activeTickets = filteredTickets.filter(t => t.status !== 'Closed');
     const closedTickets = filteredTickets.filter(t => t.status === 'Closed');
 
     const isLate = (ticket) => {
@@ -279,15 +281,36 @@ const SolverDashboard = ({ user, setUser }) => {
         } catch (e) { return false; }
     };
 
+    // One rule per KPI card: used both for the card counts and for filtering the table when a card is clicked
+    const kpiMatchers = {
+        open: t => ['Open', 'Reopened'].includes(t.status),
+        inProgress: t => t.status === 'In Progress',
+        resolved: t => t.status === 'Resolved',
+        declined: t => t.status === 'Closed' && t.closure_type === 'Declined',
+        closed: t => t.status === 'Closed' && t.closure_type !== 'Declined',
+        late: t => isLate(t)
+    };
+    // Which tab holds the tickets for each card
+    const kpiTab = { open: 'active', inProgress: 'active', resolved: 'active', late: 'active', declined: 'closed', closed: 'closed' };
+
     const kpi = {
         total: tickets.length,
-        open: tickets.filter(t => ['Open', 'Reopened'].includes(t.status)).length,
-        inProgress: tickets.filter(t => t.status === 'In Progress').length,
-        resolved: tickets.filter(t => t.status === 'Resolved').length,
-        declined: tickets.filter(t => t.status === 'Decline').length,
-        closed: tickets.filter(t => t.status === 'Closed').length,
-        late: tickets.filter(t => isLate(t)).length
+        open: tickets.filter(kpiMatchers.open).length,
+        inProgress: tickets.filter(kpiMatchers.inProgress).length,
+        resolved: tickets.filter(kpiMatchers.resolved).length,
+        declined: tickets.filter(kpiMatchers.declined).length,
+        closed: tickets.filter(kpiMatchers.closed).length,
+        late: tickets.filter(kpiMatchers.late).length
     };
+
+    // KPI card click filters the table (switching to the tab that holds those tickets); counts stay unchanged
+    const applyKpiFilter = (list) => kpiFilter ? list.filter(kpiMatchers[kpiFilter]) : list;
+    const handleKpiClick = (key) => {
+        if (key === 'total' || kpiFilter === key) { setKpiFilter(null); return; }
+        setKpiFilter(key);
+        if (activeTab !== kpiTab[key]) { setActiveTab(kpiTab[key]); setSelectedTicket(null); }
+    };
+    const kpiCardClass = (key) => ' kpi-clickable' + ((kpiFilter || 'total') === key ? ' kpi-active' : '');
 
     const ratedTickets = closedTickets.filter(t => t.solver_rating && !isNaN(t.solver_rating));
     const avgRating = ratedTickets.length > 0
@@ -351,7 +374,7 @@ const SolverDashboard = ({ user, setUser }) => {
                                     <td style={{ padding: '10px', color: '#10b981', border: '1px solid #27272a', whiteSpace: 'nowrap' }}>{t.deadline || 'N/A'}</td>
                                     <td style={{ padding: '10px', textAlign: 'center', border: '1px solid #27272a' }}>
                                         <span style={{
-                                            padding: '4px 8px', borderRadius: '12px', fontSize: '9px', fontWeight: 'bold',
+                                            padding: '4px 10px', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold', whiteSpace: 'nowrap',
                                             backgroundColor: t.status === 'Open' ? 'rgba(245, 158, 11, 0.1)' : t.status === 'Resolved' ? 'rgba(16, 185, 129, 0.1)' : t.closure_type === 'Declined' ? 'rgba(239, 68, 68, 0.1)' : t.status === 'Closed' ? 'rgba(20, 184, 166, 0.1)' : 'rgba(59, 130, 246, 0.1)',
                                             color: t.status === 'Open' ? '#f59e0b' : t.status === 'Resolved' ? '#10b981' : t.closure_type === 'Declined' ? '#ef4444' : t.status === 'Closed' ? '#14b8a6' : '#3b82f6'
                                         }}>
@@ -523,7 +546,7 @@ const SolverDashboard = ({ user, setUser }) => {
     );
 
     return (
-        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); }}>
+        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); setKpiFilter(null); }}>
             <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
 
                 {/* WRAPPER FOR MAIN CONTENT TO SHRINK WHEN SIDE PANEL OPENS */}
@@ -545,31 +568,31 @@ const SolverDashboard = ({ user, setUser }) => {
 
                     {/* GLOBAL KPI TILES */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '10px', marginBottom: '16px', flexShrink: 0 }}>
-                        <div className="card kpi-blue" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
+                        <div className={`card kpi-blue${kpiCardClass('total')}`} onClick={() => handleKpiClick('total')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Total</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.total}</h2>
                         </div>
-                        <div className="card kpi-amber" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
+                        <div className={`card kpi-amber${kpiCardClass('open')}`} onClick={() => handleKpiClick('open')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Open</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.open}</h2>
                         </div>
-                        <div className="card kpi-blue" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #6366f1', background: 'linear-gradient(180deg, rgba(99,102,241,0.25) 0%, rgba(99,102,241,0) 100%)' }}>
+                        <div className={`card kpi-blue${kpiCardClass('inProgress')}`} onClick={() => handleKpiClick('inProgress')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #6366f1', background: 'linear-gradient(180deg, rgba(99,102,241,0.25) 0%, rgba(99,102,241,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>In Progress</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.inProgress}</h2>
                         </div>
-                        <div className="card kpi-green" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
+                        <div className={`card kpi-green${kpiCardClass('resolved')}`} onClick={() => handleKpiClick('resolved')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Resolved</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.resolved}</h2>
                         </div>
-                        <div className="card kpi-amber" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f97316', background: 'linear-gradient(180deg, rgba(249,115,22,0.25) 0%, rgba(249,115,22,0) 100%)' }}>
+                        <div className={`card kpi-amber${kpiCardClass('declined')}`} onClick={() => handleKpiClick('declined')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f97316', background: 'linear-gradient(180deg, rgba(249,115,22,0.25) 0%, rgba(249,115,22,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Declined</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.declined}</h2>
                         </div>
-                        <div className="card kpi-green" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
+                        <div className={`card kpi-green${kpiCardClass('closed')}`} onClick={() => handleKpiClick('closed')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Closed</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.closed}</h2>
                         </div>
-                        <div className="card kpi-red" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #ef4444', background: 'linear-gradient(180deg, rgba(239,68,68,0.25) 0%, rgba(239,68,68,0) 100%)' }}>
+                        <div className={`card kpi-red${kpiCardClass('late')}`} onClick={() => handleKpiClick('late')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #ef4444', background: 'linear-gradient(180deg, rgba(239,68,68,0.25) 0%, rgba(239,68,68,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Late</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.late}</h2>
                         </div>
@@ -581,17 +604,17 @@ const SolverDashboard = ({ user, setUser }) => {
                 <div style={{ display: 'flex', gap: '20px', flex: 1, minHeight: 0 }}>
                     <div style={{ flex: 1, minWidth: 0, transition: 'all 0.3s', display: 'flex', flexDirection: 'column' }}>
                         <div className="card" style={{ padding: '16px', zIndex: 10, marginBottom: '16px' }}>
-                            <TicketFilterBar tickets={tickets} onFilter={setFilteredTickets} usersList={usersList} />
+                            <TicketFilterBar tickets={tickets} onFilter={setFilteredTickets} usersList={usersList} showPriorityOption={true} defaultSortField={activeTab === 'active' ? 'total_score' : 'ticket_id'} />
                         </div>
                         {!selectedTicket ? (
                             <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                                {!loading && activeTab === 'active' && renderTicketTable(activeTickets)}
-                                {!loading && activeTab === 'closed' && renderTicketTable(closedTickets)}
+                                {!loading && activeTab === 'active' && renderTicketTable(applyKpiFilter(activeTickets))}
+                                {!loading && activeTab === 'closed' && renderTicketTable(applyKpiFilter(closedTickets))}
                             </div>
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                                {!loading && activeTab === 'active' && renderTicketTable(activeTickets)}
-                                {!loading && activeTab === 'closed' && renderTicketTable(closedTickets)}
+                                {!loading && activeTab === 'active' && renderTicketTable(applyKpiFilter(activeTickets))}
+                                {!loading && activeTab === 'closed' && renderTicketTable(applyKpiFilter(closedTickets))}
                             </div>
                         )}
                     </div>

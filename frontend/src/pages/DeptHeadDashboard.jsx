@@ -40,6 +40,7 @@ const DeptHeadDashboard = ({ user, setUser }) => {
     const [editRule, setEditRule] = useState(defaultRule);
 
     const [filteredOverviewTickets, setFilteredOverviewTickets] = useState([]);
+    const [kpiFilter, setKpiFilter] = useState(null); // null = all, else a key of kpiMatchers
 
     const location = useLocation();
 
@@ -235,31 +236,31 @@ const DeptHeadDashboard = ({ user, setUser }) => {
     // =========================================================================
     // GLOBAL KPI ENGINE (PINNED TO TOP OF ALL TABS)
     // =========================================================================
+    // One rule per KPI card: used both for the card counts and for filtering the table when a card is clicked
+    const statusOf = (t) => t.status ? t.status.toLowerCase() : '';
+    const kpiMatchers = {
+        open: t => statusOf(t) === 'open',
+        inProgress: t => statusOf(t) === 'in progress',
+        resolved: t => statusOf(t) === 'resolved',
+        closed: t => statusOf(t) === 'closed' && t.closure_type !== 'Declined',
+        declined: t => statusOf(t) === 'closed' && t.closure_type === 'Declined',
+        late: t => isLate(t) || t.SLA_Breach === 'True' || t.SLA_Breach === true
+    };
+
     const globalKPI = useMemo(() => {
-        const counts = {
-            total: deptTickets.length,
-            open: 0,
-            inProgress: 0,
-            resolved: 0,
-            closed: 0,
-            declined: 0,
-            late: 0
-        };
-
-        deptTickets.forEach(t => {
-            const stat = t.status ? t.status.toLowerCase() : '';
-            if (stat === 'open') counts.open++;
-            else if (stat === 'in progress') counts.inProgress++;
-            else if (stat === 'resolved') counts.resolved++;
-            else if (stat === 'closed') {
-                if (t.closure_type === 'Declined') counts.declined++;
-                else counts.closed++;
-            }
-            if (isLate(t) || t.SLA_Breach === 'True' || t.SLA_Breach === true) counts.late++;
-        });
-
+        const counts = { total: deptTickets.length };
+        Object.keys(kpiMatchers).forEach(k => { counts[k] = deptTickets.filter(kpiMatchers[k]).length; });
         return counts;
     }, [deptTickets]);
+
+    // KPI card click filters the Dept Overview table (cards are clickable only on that tab); counts stay unchanged
+    const kpiEnabled = activeTab === 'overview';
+    const displayedOverviewTickets = kpiEnabled && kpiFilter ? filteredOverviewTickets.filter(kpiMatchers[kpiFilter]) : filteredOverviewTickets;
+    const handleKpiClick = (key) => {
+        if (!kpiEnabled) return;
+        setKpiFilter(prev => (key === 'total' || prev === key) ? null : key);
+    };
+    const kpiCardClass = (key) => !kpiEnabled ? '' : ' kpi-clickable' + ((kpiFilter || 'total') === key ? ' kpi-active' : '');
 
     const uniqueStatuses = [...new Set(deptTickets.map(t => t.status).filter(Boolean))];
     const uniqueAssignees = [...new Set(deptTickets.map(t => t.assigned_to).filter(Boolean))];
@@ -274,7 +275,7 @@ const DeptHeadDashboard = ({ user, setUser }) => {
     ];
 
     return (
-        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); }}>
+        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); setKpiFilter(null); }}>
             <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%' }}>
                 {/* WRAPPER FOR MAIN CONTENT TO SHRINK WHEN SIDE PANEL OPENS */}
                 <div style={{ paddingRight: selectedTicket ? (isPanelExpanded ? '0' : '434px') : '0', transition: 'padding-right 0.3s cubic-bezier(0.4, 0, 0.2, 1)', flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -290,31 +291,31 @@ const DeptHeadDashboard = ({ user, setUser }) => {
 
             {/* --- GLOBAL KPI METRICS BOARD (ALWAYS VISIBLE) --- */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '10px', marginBottom: '20px', flexShrink: 0 }}>
-                <div className="card kpi-blue" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
+                <div className={`card kpi-blue${kpiCardClass('total')}`} onClick={() => handleKpiClick('total')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
                     <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Total</p>
                     <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.total}</h2>
                 </div>
-                <div className="card kpi-amber" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
+                <div className={`card kpi-amber${kpiCardClass('open')}`} onClick={() => handleKpiClick('open')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
                     <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Open</p>
                     <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.open}</h2>
                 </div>
-                <div className="card kpi-purple" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #8b5cf6', background: 'linear-gradient(180deg, rgba(139,92,246,0.25) 0%, rgba(139,92,246,0) 100%)' }}>
+                <div className={`card kpi-purple${kpiCardClass('inProgress')}`} onClick={() => handleKpiClick('inProgress')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #8b5cf6', background: 'linear-gradient(180deg, rgba(139,92,246,0.25) 0%, rgba(139,92,246,0) 100%)' }}>
                     <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>In Progress</p>
                     <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.inProgress}</h2>
                 </div>
-                <div className="card kpi-teal" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
+                <div className={`card kpi-teal${kpiCardClass('resolved')}`} onClick={() => handleKpiClick('resolved')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
                     <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Resolved</p>
                     <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.resolved}</h2>
                 </div>
-                <div className="card kpi-green" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
+                <div className={`card kpi-green${kpiCardClass('closed')}`} onClick={() => handleKpiClick('closed')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
                     <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Closed</p>
                     <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.closed}</h2>
                 </div>
-                <div className="card kpi-gray" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #6b7280', background: 'linear-gradient(180deg, rgba(107,114,128,0.25) 0%, rgba(107,114,128,0) 100%)' }}>
+                <div className={`card kpi-gray${kpiCardClass('declined')}`} onClick={() => handleKpiClick('declined')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #6b7280', background: 'linear-gradient(180deg, rgba(107,114,128,0.25) 0%, rgba(107,114,128,0) 100%)' }}>
                     <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Declined</p>
                     <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.declined}</h2>
                 </div>
-                <div className="card kpi-red" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #ef4444', background: 'linear-gradient(180deg, rgba(239,68,68,0.25) 0%, rgba(239,68,68,0) 100%)' }}>
+                <div className={`card kpi-red${kpiCardClass('late')}`} onClick={() => handleKpiClick('late')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #ef4444', background: 'linear-gradient(180deg, rgba(239,68,68,0.25) 0%, rgba(239,68,68,0) 100%)' }}>
                     <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>SLA Breach</p>
                     <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.late}</h2>
                 </div>
@@ -349,10 +350,10 @@ const DeptHeadDashboard = ({ user, setUser }) => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredOverviewTickets.length === 0 ? (
+                                    {displayedOverviewTickets.length === 0 ? (
                                         <tr><td colSpan="8" style={{ textAlign: 'center', padding: '16px', color: '#a1a1aa' }}>No tickets match your filter criteria.</td></tr>
                                     ) : (
-                                        filteredOverviewTickets.map(t => (
+                                        displayedOverviewTickets.map(t => (
                                             <tr key={t.ticket_id} onClick={() => handleTicketClick(t)} style={{ borderBottom: '1px solid #27272a', transition: 'background-color 0.2s', cursor: 'pointer' }} onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#18181b'} onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}>
                                                 <td style={{ fontWeight: 'bold', padding: '8px', border: '1px solid #27272a' }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -364,7 +365,7 @@ const DeptHeadDashboard = ({ user, setUser }) => {
                                                 <td style={{ padding: '8px', border: '1px solid #27272a' }}>{t.assigned_to ? getDisplayName(t.assigned_to) : <span style={{color: '#ef4444'}}>Unassigned</span>}</td>
                                                 <td style={{ padding: '8px', textAlign: 'center', color: '#a1a1aa', border: '1px solid #27272a', whiteSpace: 'nowrap' }}>{t.timestamp}</td>
                                                 <td style={{ padding: '8px', textAlign: 'center', color: '#10b981', border: '1px solid #27272a', whiteSpace: 'nowrap' }}>{t.deadline || 'N/A'}</td>
-                                                <td style={{ padding: '8px', border: '1px solid #27272a' }}><span style={{ backgroundColor: 'rgba(59, 130, 246, 0.1)', color: '#60a5fa', padding: '2px 6px', borderRadius: '10px', fontSize: '10px', fontWeight: 'bold' }}>{t.closure_type === 'Declined' ? 'Declined' : t.status}</span></td>
+                                                <td style={{ padding: '8px', border: '1px solid #27272a' }}><span style={{ backgroundColor: 'rgba(59, 130, 246, 0.1)', color: '#60a5fa', padding: '4px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{t.closure_type === 'Declined' ? 'Declined' : t.status}</span></td>
                                                 <td style={{ color: t.total_score > 10 ? '#ef4444' : 'inherit', fontWeight: t.total_score > 10 ? 'bold' : 'normal', padding: '8px', border: '1px solid #27272a' }}>{t.total_score}</td>
                                             </tr>
                                         ))
@@ -465,7 +466,7 @@ const DeptHeadDashboard = ({ user, setUser }) => {
                                         <td style={{ padding: '10px', border: '1px solid #27272a' }}>
                                             <select 
                                                 className="form-control" 
-                                                style={{ width: '160px', padding: '5px 10px', fontSize: '10px', margin: 0 }}
+                                                style={{ width: '200px', padding: '6px 10px', fontSize: '12px', margin: 0 }}
                                                 onChange={(e) => setOverrideForms(prev => ({...prev, [t.ticket_id]: e.target.value}))}
                                                 value={overrideForms[t.ticket_id] || ''}
                                             >
@@ -476,12 +477,12 @@ const DeptHeadDashboard = ({ user, setUser }) => {
                                             </select>
                                         </td>
                                         <td style={{ padding: '10px', border: '1px solid #27272a' }}>
-                                            <button onClick={(e) => handleForceReassign(e, t.ticket_id)} className="btn" style={{ padding: '5px 10px', fontSize: '10px', backgroundColor: '#3b82f6' }}>Execute</button>
+                                            <button onClick={(e) => handleForceReassign(e, t.ticket_id)} className="btn" style={{ padding: '6px 12px', fontSize: '12px', backgroundColor: '#3b82f6' }}>Execute</button>
                                         </td>
                                     </tr>
                                 ))}
                                 {filteredOverrideTickets.length === 0 && (
-                                    <tr><td colSpan="7" style={{ padding: '16px', textAlign: 'center', color: '#71717a', fontSize: '10px' }}>No active tickets available matching your search.</td></tr>
+                                    <tr><td colSpan="7" style={{ padding: '16px', textAlign: 'center', color: '#71717a' }}>No active tickets available matching your search.</td></tr>
                                 )}
                             </tbody>
                         </table>
@@ -544,7 +545,7 @@ const DeptHeadDashboard = ({ user, setUser }) => {
                                                     : <span style={{ color: '#ef4444' }}>Unassigned</span>}
                                             </td>
                                             <td style={{ padding: '10px', textAlign: 'right', border: '1px solid #27272a' }}>
-                                                <button className="btn" style={{ padding: '3px 6px', fontSize: '10px', backgroundColor: '#3f3f46' }}>Edit</button>
+                                                <button className="btn" style={{ padding: '5px 10px', fontSize: '12px', backgroundColor: '#3f3f46' }}>Edit</button>
                                             </td>
                                         </tr>
                                     ))

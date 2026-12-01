@@ -33,6 +33,7 @@ const AdminDashboard = ({ user, setUser }) => {
     // --- AGEING REPORT STATE ---
     const [ageingData, setAgeingData] = useState([]);
     const [filteredAgeing, setFilteredAgeing] = useState([]);
+    const [kpiFilter, setKpiFilter] = useState(null); // null = all, else a key of kpiMatchers
 
     // --- TICKET SIDE PANEL STATE ---
     const [selectedTicket, setSelectedTicket] = useState(null);
@@ -621,34 +622,34 @@ const AdminDashboard = ({ user, setUser }) => {
         } catch (err) { return false; }
     };
 
+    // One rule per KPI card: used both for the card counts and for filtering the table when a card is clicked
+    const statusOf = (t) => t.status ? t.status.toLowerCase() : '';
+    const kpiMatchers = {
+        open: t => statusOf(t) === 'open',
+        inProgress: t => statusOf(t) === 'in progress',
+        resolved: t => statusOf(t) === 'resolved',
+        closed: t => statusOf(t) === 'closed' && t.closure_type !== 'Declined',
+        declined: t => statusOf(t) === 'closed' && t.closure_type === 'Declined',
+        late: t => isLate(t) || t.SLA_Breach === 'True' || t.SLA_Breach === true
+    };
+
     const globalKPI = useMemo(() => {
-        const counts = {
-            total: ticketsList.length,
-            open: 0,
-            inProgress: 0,
-            resolved: 0,
-            closed: 0,
-            declined: 0,
-            late: 0
-        };
-
-        ticketsList.forEach(t => {
-            const stat = t.status ? t.status.toLowerCase() : '';
-            if (stat === 'open') counts.open++;
-            else if (stat === 'in progress') counts.inProgress++;
-            else if (stat === 'resolved') counts.resolved++;
-            else if (stat === 'closed') {
-                if (t.closure_type === 'Declined') counts.declined++;
-                else counts.closed++;
-            }
-            if (isLate(t) || t.SLA_Breach === 'True' || t.SLA_Breach === true) counts.late++;
-        });
-
+        const counts = { total: ticketsList.length };
+        Object.keys(kpiMatchers).forEach(k => { counts[k] = ticketsList.filter(kpiMatchers[k]).length; });
         return counts;
     }, [ticketsList]);
 
+    // KPI card click filters the Ageing Report table (cards are clickable only on that tab); counts stay unchanged
+    const kpiEnabled = activeTab === 'ageing';
+    const displayedAgeing = kpiEnabled && kpiFilter ? filteredAgeing.filter(kpiMatchers[kpiFilter]) : filteredAgeing;
+    const handleKpiClick = (key) => {
+        if (!kpiEnabled) return;
+        setKpiFilter(prev => (key === 'total' || prev === key) ? null : key);
+    };
+    const kpiCardClass = (key) => !kpiEnabled ? '' : ' kpi-clickable' + ((kpiFilter || 'total') === key ? ' kpi-active' : '');
+
     return (
-        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); }}>
+        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); setKpiFilter(null); }}>
             {/* WRAPPER FOR MAIN CONTENT TO SHRINK WHEN SIDE PANEL OPENS */}
             <div style={{ paddingRight: selectedTicket ? (isPanelExpanded ? '0' : '434px') : '0', transition: 'padding-right 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
                 <div style={{ marginBottom: '16px' }}>
@@ -660,31 +661,31 @@ const AdminDashboard = ({ user, setUser }) => {
 
                 {/* --- GLOBAL KPI METRICS BOARD (ALWAYS VISIBLE) --- */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '10px', marginBottom: '20px' }}>
-                    <div className="card kpi-card kpi-blue" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
+                    <div className={`card kpi-card kpi-blue${kpiCardClass('total')}`} onClick={() => handleKpiClick('total')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
                         <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Total</p>
                         <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.total}</h2>
                     </div>
-                    <div className="card kpi-card kpi-amber" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
+                    <div className={`card kpi-card kpi-amber${kpiCardClass('open')}`} onClick={() => handleKpiClick('open')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
                         <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Open</p>
                         <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.open}</h2>
                     </div>
-                    <div className="card kpi-card kpi-purple" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #8b5cf6', background: 'linear-gradient(180deg, rgba(139,92,246,0.25) 0%, rgba(139,92,246,0) 100%)' }}>
+                    <div className={`card kpi-card kpi-purple${kpiCardClass('inProgress')}`} onClick={() => handleKpiClick('inProgress')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #8b5cf6', background: 'linear-gradient(180deg, rgba(139,92,246,0.25) 0%, rgba(139,92,246,0) 100%)' }}>
                         <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>In Progress</p>
                         <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.inProgress}</h2>
                     </div>
-                    <div className="card kpi-card kpi-teal" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
+                    <div className={`card kpi-card kpi-teal${kpiCardClass('resolved')}`} onClick={() => handleKpiClick('resolved')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
                         <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Resolved</p>
                         <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.resolved}</h2>
                     </div>
-                    <div className="card kpi-card kpi-green" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
+                    <div className={`card kpi-card kpi-green${kpiCardClass('closed')}`} onClick={() => handleKpiClick('closed')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
                         <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Closed</p>
                         <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.closed}</h2>
                     </div>
-                    <div className="card kpi-card kpi-gray" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #6b7280', background: 'linear-gradient(180deg, rgba(107,114,128,0.25) 0%, rgba(107,114,128,0) 100%)' }}>
+                    <div className={`card kpi-card kpi-gray${kpiCardClass('declined')}`} onClick={() => handleKpiClick('declined')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #6b7280', background: 'linear-gradient(180deg, rgba(107,114,128,0.25) 0%, rgba(107,114,128,0) 100%)' }}>
                         <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Declined</p>
                         <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.declined}</h2>
                     </div>
-                    <div className="card kpi-card kpi-sla kpi-orange" style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #F7941D', background: 'linear-gradient(180deg, rgba(247,148,29,0.25) 0%, rgba(247,148,29,0) 100%)' }}>
+                    <div className={`card kpi-card kpi-sla kpi-orange${kpiCardClass('late')}`} onClick={() => handleKpiClick('late')} style={{ padding: '12px 8px', margin: 0, textAlign: 'center', borderTop: '2px solid #F7941D', background: 'linear-gradient(180deg, rgba(247,148,29,0.25) 0%, rgba(247,148,29,0) 100%)' }}>
                         <p style={{ color: '#a1a1aa', fontSize: '10px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>SLA Breach</p>
                         <h2 style={{ fontSize: '19px', margin: 0, color: '#fff' }}>{globalKPI.late}</h2>
                     </div>
@@ -738,7 +739,7 @@ const AdminDashboard = ({ user, setUser }) => {
                         <div className="card">
                             <h3 style={{ margin: '0 0 16px 0', fontSize: '16px' }}>⏳ Full Ticket Ageing Analytics</h3>
                             <div style={{ maxHeight: '480px', overflowY: 'auto', overflowX: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px' }}>
+                            <table className="dense-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px' }}>
                                 <thead style={{ position: 'sticky', top: 0, backgroundColor: '#18181b', zIndex: 1 }}>
                                     <tr>
                                         <th style={{ padding: '8px', textAlign: 'left', borderBottom: '2px solid #27272a', border: '1px solid #27272a' }}>ID</th>
@@ -756,10 +757,10 @@ const AdminDashboard = ({ user, setUser }) => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredAgeing.length === 0 ? (
+                                    {displayedAgeing.length === 0 ? (
                                         <tr><td colSpan="12" style={{ textAlign: 'center', padding: '16px', color: '#71717a' }}>No records found.</td></tr>
                                     ) : (
-                                        filteredAgeing.map(a => (
+                                        displayedAgeing.map(a => (
                                             <tr key={a.ticket_id} onClick={() => handleTicketClick(a)} style={{ borderBottom: '1px solid #27272a', transition: 'background-color 0.2s', cursor: 'pointer' }} onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#18181b'} onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}>
                                                 <td style={{ padding: '8px', fontWeight: 'bold', border: '1px solid #27272a' }}>#{a.ticket_id}</td>
                                                 <td style={{ padding: '8px', textAlign: 'center', border: '1px solid #27272a' }}>
@@ -777,7 +778,7 @@ const AdminDashboard = ({ user, setUser }) => {
                                                 <td style={{ padding: '8px', border: '1px solid #27272a' }}>{a.solver_resolution_hours || '-'}</td>
                                                 <td style={{ padding: '8px', border: '1px solid #27272a', fontWeight: 'bold' }}>{a.total_score}</td>
                                                 <td style={{ padding: '8px', textAlign: 'center', border: '1px solid #27272a' }}>
-                                                    {a.SLA_Breach ? <span style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '2px 5px', borderRadius: '3px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><AlertTriangle size={10} /> Breached</span> : <span style={{ backgroundColor: 'rgba(16, 185, 129, 0.1)', color: '#10b981', padding: '2px 5px', borderRadius: '3px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><CheckCircle2 size={10} /> Safe</span>}
+                                                    {a.SLA_Breach ? <span style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '3px 8px', borderRadius: '4px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}><AlertTriangle size={12} /> Breached</span> : <span style={{ backgroundColor: 'rgba(16, 185, 129, 0.1)', color: '#10b981', padding: '3px 8px', borderRadius: '4px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}><CheckCircle2 size={12} /> Safe</span>}
                                                 </td>
                                             </tr>
                                         ))
@@ -1061,10 +1062,10 @@ const AdminDashboard = ({ user, setUser }) => {
                                             <td style={{ padding: '10px', border: '1px solid #27272a' }}>{u.employee_id}</td>
                                             <td style={{ padding: '10px', fontWeight: 'bold', border: '1px solid #27272a' }}>{u.name}</td>
                                             <td style={{ padding: '10px', color: '#a1a1aa', border: '1px solid #27272a' }}>{u.email}</td>
-                                            <td style={{ padding: '10px', border: '1px solid #27272a' }}><span style={{ backgroundColor: u.role === 'Admin' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(59, 130, 246, 0.1)', color: u.role === 'Admin' ? '#ef4444' : '#60a5fa', padding: '2px 5px', borderRadius: '3px', fontSize: '10px' }}>{u.role}</span></td>
+                                            <td style={{ padding: '10px', border: '1px solid #27272a' }}><span style={{ backgroundColor: u.role === 'Admin' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(59, 130, 246, 0.1)', color: u.role === 'Admin' ? '#ef4444' : '#60a5fa', padding: '3px 8px', borderRadius: '4px', fontSize: '12px', whiteSpace: 'nowrap' }}>{u.role}</span></td>
                                             <td style={{ padding: '10px', border: '1px solid #27272a' }}>{u.department}</td>
                                             <td style={{ padding: '10px', border: '1px solid #27272a' }}>{u.outlet}</td>
-                                            <td style={{ padding: '10px', color: '#10b981', fontSize: '10px', border: '1px solid #27272a' }}>{getManagerDisplay(u.manager)}</td>
+                                            <td style={{ padding: '10px', color: '#10b981', border: '1px solid #27272a' }}>{getManagerDisplay(u.manager)}</td>
                                             {user?.role !== 'Audit' && (
                                                 <td style={{ padding: '10px', border: '1px solid #27272a', textAlign: 'center' }}>
                                                     <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
@@ -1089,8 +1090,9 @@ const AdminDashboard = ({ user, setUser }) => {
                                                                     color: u.is_active !== false ? '#10b981' : '#ef4444', 
                                                                     border: `1px solid ${u.is_active !== false ? '#10b981' : '#ef4444'}`,
                                                                     borderRadius: '12px',
-                                                                    padding: '2px 8px',
-                                                                    fontSize: '10px',
+                                                                    padding: '3px 10px',
+                                                                    fontSize: '12px',
+                                                                    whiteSpace: 'nowrap',
                                                                     cursor: 'pointer',
                                                                     display: 'flex',
                                                                     alignItems: 'center',

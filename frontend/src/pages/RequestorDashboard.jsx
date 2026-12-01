@@ -52,6 +52,7 @@ const RequestorDashboard = ({ user, setUser }) => {
 
     // Filter & Search State
     const [filteredTickets, setFilteredTickets] = useState([]);
+    const [kpiFilter, setKpiFilter] = useState(null); // null = all, else a key of kpiMatchers
 
     const routerLocation = useLocation();
 
@@ -103,7 +104,7 @@ const RequestorDashboard = ({ user, setUser }) => {
             return (
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                     <span>{u.name}</span>
-                    <span style={{ fontSize: '9px', color: '#a1a1aa' }}>{u.phone_no || 'N/A'}</span>
+                    <span style={{ fontSize: '11px', color: '#a1a1aa' }}>{u.phone_no || 'N/A'}</span>
                 </div>
             );
         }
@@ -320,15 +321,34 @@ const RequestorDashboard = ({ user, setUser }) => {
 
     // filteredTickets is now managed by TicketFilterBar
 
+    // One rule per KPI card: used both for the card counts and for filtering the table when a card is clicked
+    const kpiMatchers = {
+        open: t => ['Open', 'Reopened'].includes(t.status),
+        inProgress: t => t.status === 'In Progress',
+        resolved: t => t.status === 'Resolved',
+        declined: t => t.status === 'Closed' && t.closure_type === 'Declined',
+        closed: t => t.status === 'Closed' && t.closure_type !== 'Declined',
+        late: t => isLate(t)
+    };
+
     const kpi = {
         total: filteredTickets.length,
-        open: filteredTickets.filter(t => ['Open', 'Reopened'].includes(t.status)).length,
-        inProgress: filteredTickets.filter(t => t.status === 'In Progress').length,
-        resolved: filteredTickets.filter(t => t.status === 'Resolved').length,
-        declined: filteredTickets.filter(t => t.status === 'Decline').length,
-        closed: filteredTickets.filter(t => t.status === 'Closed').length,
-        late: filteredTickets.filter(t => isLate(t)).length
+        open: filteredTickets.filter(kpiMatchers.open).length,
+        inProgress: filteredTickets.filter(kpiMatchers.inProgress).length,
+        resolved: filteredTickets.filter(kpiMatchers.resolved).length,
+        declined: filteredTickets.filter(kpiMatchers.declined).length,
+        closed: filteredTickets.filter(kpiMatchers.closed).length,
+        late: filteredTickets.filter(kpiMatchers.late).length
     };
+
+    // KPI card click filters the ticket table (only on the tab that shows the table); counts stay unchanged
+    const kpiEnabled = activeTab === 'history';
+    const displayedTickets = kpiEnabled && kpiFilter ? filteredTickets.filter(kpiMatchers[kpiFilter]) : filteredTickets;
+    const handleKpiClick = (key) => {
+        if (!kpiEnabled) return;
+        setKpiFilter(prev => (key === 'total' || prev === key) ? null : key);
+    };
+    const kpiCardClass = (key) => !kpiEnabled ? '' : ' kpi-clickable' + ((kpiFilter || 'total') === key ? ' kpi-active' : '');
 
     const ratedTickets = tickets.filter(t => t.solver_rating && !isNaN(t.solver_rating));
     const avgRating = ratedTickets.length > 0
@@ -346,7 +366,7 @@ const RequestorDashboard = ({ user, setUser }) => {
     ];
 
     return (
-        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); }}>
+        <Layout user={user} setUser={setUser} sidebarTabs={sidebarTabs} activeTab={activeTab} setActiveTab={(t) => { setActiveTab(t); setSelectedTicket(null); setIsPanelExpanded(false); setKpiFilter(null); }}>
             <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
 
                 {/* WRAPPER FOR MAIN CONTENT TO SHRINK WHEN SIDE PANEL OPENS */}
@@ -361,31 +381,31 @@ const RequestorDashboard = ({ user, setUser }) => {
 
                     {/* GLOBAL KPI TILES */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '10px', marginBottom: '16px', flexShrink: 0 }}>
-                        <div className="card kpi-blue" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
+                        <div className={`card kpi-blue${kpiCardClass('total')}`} onClick={() => handleKpiClick('total')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #3b82f6', background: 'linear-gradient(180deg, rgba(59,130,246,0.25) 0%, rgba(59,130,246,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Total</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.total}</h2>
                         </div>
-                        <div className="card kpi-amber" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
+                        <div className={`card kpi-amber${kpiCardClass('open')}`} onClick={() => handleKpiClick('open')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245,158,11,0.25) 0%, rgba(245,158,11,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Open</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.open}</h2>
                         </div>
-                        <div className="card kpi-blue" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #6366f1', background: 'linear-gradient(180deg, rgba(99,102,241,0.25) 0%, rgba(99,102,241,0) 100%)' }}>
+                        <div className={`card kpi-blue${kpiCardClass('inProgress')}`} onClick={() => handleKpiClick('inProgress')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #6366f1', background: 'linear-gradient(180deg, rgba(99,102,241,0.25) 0%, rgba(99,102,241,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>In Progress</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.inProgress}</h2>
                         </div>
-                        <div className="card kpi-green" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
+                        <div className={`card kpi-green${kpiCardClass('resolved')}`} onClick={() => handleKpiClick('resolved')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #10b981', background: 'linear-gradient(180deg, rgba(16,185,129,0.25) 0%, rgba(16,185,129,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Resolved</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.resolved}</h2>
                         </div>
-                        <div className="card kpi-amber" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f97316', background: 'linear-gradient(180deg, rgba(249,115,22,0.25) 0%, rgba(249,115,22,0) 100%)' }}>
+                        <div className={`card kpi-amber${kpiCardClass('declined')}`} onClick={() => handleKpiClick('declined')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #f97316', background: 'linear-gradient(180deg, rgba(249,115,22,0.25) 0%, rgba(249,115,22,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Declined</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.declined}</h2>
                         </div>
-                        <div className="card kpi-green" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
+                        <div className={`card kpi-green${kpiCardClass('closed')}`} onClick={() => handleKpiClick('closed')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #14b8a6', background: 'linear-gradient(180deg, rgba(20,184,166,0.25) 0%, rgba(20,184,166,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Closed</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.closed}</h2>
                         </div>
-                        <div className="card kpi-red" style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #ef4444', background: 'linear-gradient(180deg, rgba(239,68,68,0.25) 0%, rgba(239,68,68,0) 100%)' }}>
+                        <div className={`card kpi-red${kpiCardClass('late')}`} onClick={() => handleKpiClick('late')} style={{ padding: '10px', margin: 0, textAlign: 'center', borderTop: '2px solid #ef4444', background: 'linear-gradient(180deg, rgba(239,68,68,0.25) 0%, rgba(239,68,68,0) 100%)' }}>
                             <p style={{ color: '#a1a1aa', fontSize: '9px', textTransform: 'uppercase', fontWeight: '600', margin: '0 0 4px 0' }}>Late</p>
                             <h2 style={{ fontSize: '18px', margin: 0 }}>{kpi.late}</h2>
                         </div>
@@ -499,10 +519,10 @@ const RequestorDashboard = ({ user, setUser }) => {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {filteredTickets.length === 0 ? (
+                                                {displayedTickets.length === 0 ? (
                                                     <tr><td colSpan="9" style={{ padding: '16px', textAlign: 'center', color: '#71717a' }}>No tickets found matching your criteria.</td></tr>
                                                 ) : (
-                                                    filteredTickets.slice().reverse().map(ticket => (
+                                                    displayedTickets.map(ticket => (
                                                         <tr
                                                             key={ticket.ticket_id}
                                                             onClick={() => handleTicketClick(ticket)}
@@ -535,7 +555,7 @@ const RequestorDashboard = ({ user, setUser }) => {
                                                                 <span style={{
                                                                     backgroundColor: ticket.status === 'Open' ? 'rgba(245, 158, 11, 0.1)' : ticket.status === 'Resolved' ? 'rgba(16, 185, 129, 0.1)' : ticket.closure_type === 'Declined' ? 'rgba(239, 68, 68, 0.1)' : ticket.status === 'Closed' ? 'rgba(20, 184, 166, 0.1)' : 'rgba(59, 130, 246, 0.1)',
                                                                     color: ticket.status === 'Open' ? '#f59e0b' : ticket.status === 'Resolved' ? '#10b981' : ticket.closure_type === 'Declined' ? '#ef4444' : ticket.status === 'Closed' ? '#14b8a6' : '#3b82f6',
-                                                                    padding: '3px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 'bold'
+                                                                    padding: '4px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 'bold', whiteSpace: 'nowrap'
                                                                 }}>
                                                                     {ticket.closure_type === 'Declined' ? 'Declined' : ticket.status}
                                                                 </span>

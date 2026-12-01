@@ -70,15 +70,21 @@ export const SearchSelect = ({ options, value, onChange, placeholder }) => {
     );
 };
 
-const TicketFilterBar = ({ tickets, onFilter, usersList = [], rightActions, hideSort = false }) => {
+const TicketFilterBar = ({ tickets, onFilter, usersList = [], rightActions, hideSort = false, defaultSortField = 'ticket_id', showPriorityOption = false }) => {
     const [showFilters, setShowFilters] = useState(false);
     const [showSort, setShowSort] = useState(false);
     const [activeFilterKeys, setActiveFilterKeys] = useState([]);
     const [globalSearch, setGlobalSearch] = useState('');
 
     // Sort specific state
-    const [sortField, setSortField] = useState('ticket_id');
+    const [sortField, setSortField] = useState(defaultSortField);
     const [sortOrder, setSortOrder] = useState('desc');
+
+    // Reset to the caller's default sort when it changes (e.g. Solver switching Active/Closed tabs)
+    useEffect(() => {
+        setSortField(defaultSortField);
+        setSortOrder('desc');
+    }, [defaultSortField]);
 
     // Specific Filters
     const [fTicketId, setFTicketId] = useState('');
@@ -157,6 +163,9 @@ const TicketFilterBar = ({ tickets, onFilter, usersList = [], rightActions, hide
             if (sortField === 'ticket_id') {
                 valA = Number(valA);
                 valB = Number(valB);
+            } else if (sortField === 'total_score') {
+                valA = Number(valA) || 0;
+                valB = Number(valB) || 0;
             } else if (sortField === 'timestamp' || sortField === 'deadline') {
                 const parseDate = (dStr) => {
                     if (!dStr) return 0;
@@ -230,6 +239,7 @@ const TicketFilterBar = ({ tickets, onFilter, usersList = [], rightActions, hide
                                     <div>
                                         <label style={{ fontSize: '10px', color: '#a1a1aa', marginBottom: '4px', display: 'block' }}>Field</label>
                                         <select className="form-control" value={sortField} onChange={e => setSortField(e.target.value)} style={{ fontSize: '11px', padding: '6px', width: '100%' }}>
+                                            {showPriorityOption && <option value="total_score">Priority Score</option>}
                                             <option value="ticket_id">Ticket ID</option>
                                             <option value="status">Status</option>
                                             <option value="location">Location</option>

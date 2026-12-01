@@ -186,6 +186,11 @@ body.light-mode .kpi-card:hover {
 .card.kpi-red:hover { box-shadow: 0 8px 24px rgba(239,68,68,0.35) !important; transform: translateY(-2px); }
 .card.kpi-orange:hover { box-shadow: 0 8px 24px rgba(247,148,29,0.35) !important; transform: translateY(-2px); }
 
+/* Clickable KPI cards (filter the ticket table); the selected card gets a ring */
+.card.kpi-clickable { cursor: pointer; user-select: none; }
+.card.kpi-active { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; transform: translateY(-2px); }
+body.light-mode .card.kpi-active { outline-color: #334155; }
+
 .card h3,
 .card h4 {
   color: #ffffff;
@@ -343,16 +348,19 @@ table {
 th {
   background-color: #2f2f2f !important;
   color: var(--text-muted);
-  font-weight: 500;
-  font-size: 12px;
+  font-weight: 600;
+  font-size: 13px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
   padding: 14px 16px !important;
   border-bottom: 1px solid var(--border) !important;
 }
 
 td {
   padding: 14px 16px !important;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--text-main);
   border-bottom: 1px solid var(--border) !important;
   vertical-align: middle;
@@ -538,16 +546,19 @@ table {
 th {
   background-color: #2f2f2f !important;
   color: var(--text-muted);
-  font-weight: 500;
-  font-size: 12px;
+  font-weight: 600;
+  font-size: 13px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
   padding: 14px 16px !important;
   border-bottom: 1px solid var(--border) !important;
 }
 
 td {
   padding: 14px 16px !important;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--text-main);
   border-bottom: 1px solid var(--border) !important;
   vertical-align: middle;
@@ -799,3 +810,8 @@ body.light-mode {
   border-radius: var(--radius-sm);
   font-weight: 500;
 }
+
+/* Wide report tables (e.g. Admin Ageing Report): keep each value on one line, slightly tighter columns; container scrolls horizontally if needed */
+.dense-table th,
+.dense-table td { padding: 12px 12px !important; }
+.dense-table td { white-space: nowrap; }

@@ -493,7 +493,7 @@ def update_ticket_status():
     notified_emails = set()
     def send_omni_notification(email, message, role_context='System'):
         if email and pd.notnull(email) and email not in notified_emails:
-            database.create_notification(email, message, role_context=role_context, ticket_id=ticket_id)
+            database.create_notification(email, message, role_context=role_context, ticket_id=ticket_id, remarks=remarks)
             notified_emails.add(email)
 
     if new_status == 'Resolved':

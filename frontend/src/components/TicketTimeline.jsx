@@ -66,6 +66,17 @@ const TicketTimeline = ({ logs = [], userRole = '' }) => {
         document.body.removeChild(link);
     };
 
+    // --- DISPLAY ORDER: NEWEST FIRST ---
+    // Timestamps are "dd-mm-yyyy HH:MM" (minute precision). Entries in the same minute
+    // keep their recorded order, reversed so the later one shows on top.
+    const parseLogTime = (ts) => {
+        const m = /^(\d{2})-(\d{2})-(\d{4})\s+(\d{2}):(\d{2})/.exec(String(ts || '').trim());
+        return m ? new Date(m[3], m[2] - 1, m[1], m[4], m[5]).getTime() : -Infinity;
+    };
+    const sortedLogs = (logs || [])
+        .map((log, originalIndex) => ({ log, originalIndex, time: parseLogTime(log.timestamp) }))
+        .sort((a, b) => (b.time - a.time) || (b.originalIndex - a.originalIndex));
+
     // Robust checker to ignore 'NaN', 'None', 'null' string literals from Pandas
     const isValidString = (str) => {
         if (!str) return false;
@@ -122,16 +133,16 @@ const TicketTimeline = ({ logs = [], userRole = '' }) => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0', position: 'relative', marginTop: '15px' }}>
                     <div style={{ position: 'absolute', left: '15px', top: '10px', bottom: '20px', width: '2px', backgroundColor: '#e5e7eb' }}></div>
                     
-                    {logs.map((log, index) => {
+                    {sortedLogs.map(({ log, originalIndex }, index) => {
                         const style = getEventStyling(log.action);
-                        const isLast = index === logs.length - 1;
-                        
+                        const isLast = index === sortedLogs.length - 1;
+
                         const hasDetails = isValidString(log.details);
                         const hasRemarks = isValidString(log.remarks);
-                        const isExpandedLog = expandedLogs[index];
-                        
+                        const isExpandedLog = expandedLogs[originalIndex];
+
                         return (
-                            <div key={index} style={{ display: 'flex', gap: '10px', position: 'relative', paddingBottom: isLast ? '0' : '10px' }}>
+                            <div key={originalIndex} style={{ display: 'flex', gap: '10px', position: 'relative', paddingBottom: isLast ? '0' : '10px' }}>
                                 
                                 {/* Icon Node */}
                                 <div style={{ 
@@ -156,7 +167,7 @@ const TicketTimeline = ({ logs = [], userRole = '' }) => {
                                     }}
                                 >
                                     <div 
-                                        onClick={() => toggleLog(index)}
+                                        onClick={() => toggleLog(originalIndex)}
                                         style={{ 
                                             display: 'flex', 
                                             justifyContent: 'space-between', 
