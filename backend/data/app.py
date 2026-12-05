@@ -33,19 +33,13 @@ app.register_blueprint(ticket_bp)
 app.register_blueprint(dept_head_bp)
 app.register_blueprint(admin_bp)
 
-# Every data-changing request (POST etc.) runs under the write lock, one at a time,
-# and database/lock errors return a clear 'please try again' message (see database.py).
-database.install_request_write_lock(app)
-
 def background_tasks():
     while True:
         try:
-            # These rewrite the tickets table, so they take the write lock like user requests do
-            with database.write_lock():
-                database.auto_check_sla_breaches()
-                database.escalate_open_tickets()
-                database.escalate_overdue_tickets()
-                database.auto_close_resolved_tickets()
+            database.auto_check_sla_breaches()
+            database.escalate_open_tickets()
+            database.escalate_overdue_tickets()
+            database.auto_close_resolved_tickets()
             
             # Send Daily Excel Notifications based on configured time
             # SET YOUR PREFERRED TIME HERE (24-hour HH:MM format)
@@ -64,8 +58,7 @@ def background_tasks():
         time.sleep(60)
 
 # Initialize the database and default tables/users if they don't exist
-with database.write_lock():
-    database.init_db()
+database.init_db()
 
 # Start background worker thread for SLA & Escalations safely
 if os.environ.get('WERKZEUG_RUN_MAIN') == 'true' or not app.debug:

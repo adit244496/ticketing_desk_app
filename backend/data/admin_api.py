@@ -335,8 +335,6 @@ def delete_user():
         if not rules.empty and 'assigned_solver' in rules.columns:
             rules['assigned_solver'] = rules['assigned_solver'].apply(remove_assignment)
             database.save_data(rules, 'master')
-    except database.DataAccessError:
-        raise  # roll back the whole delete rather than leave the user half-removed
     except Exception as e:
         print(f"Error cleaning rules assignments: {e}")
 
@@ -349,8 +347,6 @@ def delete_user():
             if 'reassign_requested_to' in tickets.columns:
                 tickets['reassign_requested_to'] = tickets['reassign_requested_to'].apply(remove_assignment)
             database.save_data(tickets, 'tickets')
-    except database.DataAccessError:
-        raise  # roll back the whole delete rather than leave the user half-removed
     except Exception as e:
         print(f"Error cleaning tickets assignments: {e}")
 
